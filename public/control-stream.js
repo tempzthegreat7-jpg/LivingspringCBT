@@ -5,7 +5,7 @@
         return;
     }
 
-    const csrfMeta = document.querySelector('meta[name="csrf-token"]");
+    const csrfMeta = document.querySelector('meta[name="csrf-token"]');
     const csrfToken = csrfMeta ? String(csrfMeta.getAttribute('content') || '') : '';
 
     let role = 'guest';

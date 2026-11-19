@@ -161,6 +161,39 @@ if ($action !== '') {
     ]);
 }
 
+// Handle flush action - persist complete exam state
+if ($action === 'flush') {
+    // Store full state locally for offline sync
+    $flushData = [
+        'session_id' => $sessionId,
+        'student_name' => (string) ($student['name'] ?? ''),
+        'student_class' => (string) ($student['class'] ?? 'SS3'),
+        'assessment_id' => (int) ($subjects['assessment_id'] ?? 0),
+        'subject' => (string) ($subjects['subject'] ?? ''),
+        'task_type' => (string) ($subjects['task'] ?? 'exam'),
+        'questions' => $questions,
+        'answers' => $answers,
+        'flags' => $flags,
+        'question_times' => $storedQuestionTimes,
+        'current_index' => $currentIndex,
+        'score' => $score,
+        'total_questions' => (int) ($quiz['total'] ?? count($questions)),
+        'started_at' => (int) ($quiz['started_at'] ?? time()),
+        'ends_at' => (int) ($quiz['ends_at'] ?? 0),
+        'duration_seconds' => (int) ($quiz['duration_seconds'] ?? 0),
+        'attempt_logged' => !empty($quiz['attempt_logged']),
+        'reviewed_before_submit' => $reviewedBeforeSubmit,
+        'status' => 'in_progress'
+    ];
+
+    // Store in session for server-side sync
+    Session::set('offline_flush_data', $flushData);
+
+    // Trigger background sync if available
+    header('Service-Worker-Sync', 'exam-submit');
+    header('Sync-Action', 'trigger');
+}
+
 $answeredCount = 0;
 foreach ($answers as $answerValue) {
     if (trim((string) $answerValue) !== '') {

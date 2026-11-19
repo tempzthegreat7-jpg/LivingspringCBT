@@ -1,5 +1,17 @@
 <?php
 
+// SSE streams must set the correct content-type BEFORE any other output
+// or PHP warnings can lock the response in as text/html.
+// Suppress PHP default content-type immediately.
+ini_set('default_mimetype', '');
+// Ensure display_errors is off so PHP warnings never leak into the SSE stream.
+ini_set('display_errors', '0');
+ini_set('display_startup_errors', '0');
+
+// Buffer everything from included files so stray notices/warnings
+// don't fire before we can set SSE headers.
+ob_start();
+
 require basePath('Framework/Database.php');
 require_once basePath('App/controllers/AdminController/shared.php');
 
@@ -9,13 +21,23 @@ $db = new Database($config);
 $subjectsConfig = require basePath('config/config-db2.php');
 $subjectsDb = new Database($subjectsConfig);
 
-adminEnsureTeacherUsersSchema($db);
-adminEnsureControlSchema($db);
+try {
+    adminEnsureTeacherUsersSchema($db);
+    adminEnsureControlSchema($db);
+} catch (Exception $e) {
+    // Silently ignore schema errors -- stream will still work for auth.
+}
 
+// Discard anything captured during includes.
+while (ob_get_level() > 0) {
+    ob_end_clean();
+}
+
+// Send SSE headers cleanly.
 header('Content-Type: text/event-stream');
 header('Cache-Control: no-cache');
 header('Connection: keep-alive');
-
+header('X-Accel-Buffering: no');
 if (function_exists('apache_setenv')) {
     @apache_setenv('no-gzip', '1');
 }

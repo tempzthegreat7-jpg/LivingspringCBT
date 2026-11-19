@@ -382,6 +382,17 @@ $activeIndex = max(0, (int) ($current_index_zero ?? (($current ?? 1) - 1)));
 <?php endif; ?>
 
 <?php if (!$isReviewMode): ?>
+    <div id="examSessionKey" hidden aria-hidden="true"
+        data-key="<?= htmlspecialchars(
+            implode('|', [
+                (string)(Session::get('student')['name'] ?? ''),
+                (string)(Session::get('student')['class'] ?? ''),
+                (string)($subject ?? ''),
+                (string)(Session::get('quiz')['started_at'] ?? '0'),
+            ]),
+        ENT_QUOTES, 'UTF-8') ?>">
+    </div>
+    <script src="/exam-offline.js"></script>
     <script>
         (() => {
             const timer = document.getElementById('examTimer');
@@ -437,15 +448,29 @@ $activeIndex = max(0, (int) ($current_index_zero ?? (($current ?? 1) - 1)));
             const activeQuestionIndex = Math.max(0, Number(<?= json_encode((int) ($current_index_zero ?? 0), JSON_UNESCAPED_SLASHES) ?>));
             const totalQuestions = Math.max(0, Number(<?= json_encode((int) ($total ?? 0), JSON_UNESCAPED_SLASHES) ?>));
             
-            // Load questions from injected JSON for client-side rendering
-            let questionsData = <?= $questionsJson ?>;
+// Load questions from injected JSON for client-side rendering
+            let questionsData = <?= json_encode(json_decode($questionsJson, true) ?? [], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
             if (!questionsData || !questionsData.length) {
                 questionsData = [];
             }
             
+            // Preload images for offline access
+            const preloadImages = <?= json_encode(array_values(array_filter(array_map('strval', (array) ($preload_images ?? ($preloadImages ?? []))), 'strlen')), JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) ?>;
+            const imageCache = {};
+            preloadImages.forEach((imagePath) => {
+                if (imagePath) {
+                    const img = new Image();
+                    img.src = imagePath;
+                    imageCache[imagePath] = new Promise((resolve) => {
+                        img.onload = () => resolve(img);
+                        img.onerror = () => resolve(null);
+                    });
+                }
+            });
+            
             const flaggedState = <?= json_encode(array_values(array_map(static function ($value) {
-                                        return !empty($value);
-                                    }, (array) ($flagged_questions ?? []))), JSON_UNESCAPED_SLASHES) ?>;
+                                         return !empty($value);
+                                     }, (array) ($flagged_questions ?? []))), JSON_UNESCAPED_SLASHES) ?>;
             const questionTimes = <?= json_encode((array) (Session::get('quiz')['question_times'] ?? []), JSON_UNESCAPED_SLASHES) ?>;
             
             // Local answers array for client-side navigation
@@ -679,6 +704,8 @@ $activeIndex = max(0, (int) ($current_index_zero ?? (($current ?? 1) - 1)));
                 
                 // Queue autosave in background
                 queueAutosave('autosave');
+                // Persist to IndexedDB for offline resilience
+                saveToOffline();
                 
                 // Update URL without reload (optional, for refresh resilience)
                 // history.replaceState(null, '', `?index=${activeQuestionIndex}`);
@@ -840,6 +867,9 @@ $activeIndex = max(0, (int) ($current_index_zero ?? (($current ?? 1) - 1)));
                     updateMapVisualState();
                     renderReviewAnswers();
                     queueAutosave('autosave');
+                    // Save answer to IndexedDB immediately
+                    answers[activeQuestionIndex] = currentChoiceValue();
+                    saveToOffline();
                 });
             });
 
@@ -1105,6 +1135,116 @@ $activeIndex = max(0, (int) ($current_index_zero ?? (($current ?? 1) - 1)));
                 if (navigator.sendBeacon) {
                     navigator.sendBeacon('/student/session/ping', new Blob([payload], { type: 'application/json' }));
                 }
+            });
+
+            // IndexedDB offline persistence
+            let offlineReady = false;
+            // Stable session key: student|class|subject|startedAt - survives page reloads
+            const sessionId = (document.getElementById('examSessionKey') || {}).dataset.key || String(Date.now());
+
+            // Save state to IndexedDB after each render/navigate
+            const saveToOffline = () => {
+                if (!window.examOffline || !window.examOffline.db) return;
+
+                // sessionKey is the keyPath used in examSessions store
+                window.examOffline.saveSessionState({
+                    sessionKey: sessionId,
+                    student_name: '<?= htmlspecialchars((string) (Session::get("student")["name"] ?? ""), ENT_QUOTES, "UTF-8") ?>',
+                    student_class: '<?= htmlspecialchars((string) (Session::get("student")["class"] ?? "SS3"), ENT_QUOTES, "UTF-8") ?>',
+                    subject: '<?= htmlspecialchars((string) $subject, ENT_QUOTES, "UTF-8") ?>',
+                    task_type: '<?= htmlspecialchars((string) ($assessmentTask ?? "exam"), ENT_QUOTES, "UTF-8") ?>',
+                    questions: questionsData,
+                    answers: answers,
+                    flags: flaggedState,
+                    question_times: questionTimes,
+                    current_index: activeQuestionIndex,
+                    total: totalQuestions,
+                    ends_at: endTime,
+                    duration_seconds: duration,
+                    status: 'in_progress',
+                }).catch(() => {});
+
+                // Batch-save all answers (efficient upsert via compound key)
+                window.examOffline.saveAllAnswers(sessionId, answers, flaggedState).catch(() => {});
+            };
+
+            // Load from IndexedDB on page load for resume capability
+            const loadFromOffline = () => {
+                if (!window.examOffline || !window.examOffline.db) return Promise.resolve(false);
+
+                return window.examOffline.getSessionState(sessionId).then((data) => {
+                    if (!data) return false;
+
+                    // Restore answers if we have them and current answers are empty
+                    if (data.answers && data.answers.length > 0) {
+                        answers = data.answers.map(a => a || '');
+                    }
+                    if (data.flags && data.flags.length > 0) {
+                        flaggedState = data.flags.map(f => !!f);
+                    }
+                    if (data.question_times && data.question_times.length > 0) {
+                        questionTimes = data.question_times;
+                    }
+
+                    return true;
+                }).catch(() => false);
+            };
+
+            // Background sync when online
+            window.addEventListener('online', () => {
+                setAutosaveMessage('Reconnecting...', 'saving');
+                // Trigger background sync to flush any pending saves
+                if (window.examOffline) {
+                    window.examOffline.requestBackgroundSync('exam-autosave');
+                }
+                queueAutosave('back_online');
+            });
+
+            window.addEventListener('offline', () => {
+                setAutosaveMessage('Offline mode active', 'saved');
+                saveToOffline();
+            });
+
+            // Save state before unload if offline
+            window.addEventListener('pagehide', () => {
+                saveToOffline();
+            });
+
+            // Initialize offline support
+            window.addEventListener('load', () => {
+                if ('serviceWorker' in navigator) {
+                    navigator.serviceWorker.register('/sw.js').then((reg) => {
+                        // Tell the SW to cache all question images for offline access
+                        if (preloadImages && preloadImages.length > 0) {
+                            const sw = reg.active || reg.installing || reg.waiting;
+                            if (sw) {
+                                sw.postMessage({ type: 'CACHE_EXAM_IMAGES', images: preloadImages });
+                            } else {
+                                // SW not yet active - listen for state change
+                                reg.addEventListener('updatefound', () => {
+                                    const newSw = reg.installing;
+                                    if (newSw) {
+                                        newSw.addEventListener('statechange', () => {
+                                            if (newSw.state === 'activated') {
+                                                newSw.postMessage({ type: 'CACHE_EXAM_IMAGES', images: preloadImages });
+                                            }
+                                        });
+                                    }
+                                });
+                            }
+                        }
+                        // Listen for submit-synced event from SW background sync
+                        navigator.serviceWorker.addEventListener('message', (event) => {
+                            if (event.data && event.data.type === 'SUBMIT_SYNCED') {
+                                setAutosaveMessage('Exam submitted!', 'saved');
+                            }
+                        });
+                    }).catch(() => {});
+                }
+                // Wait for examOffline to be ready then load from IDB
+                (window.examOffline ? window.examOffline.initPromise : Promise.resolve())
+                    .then(() => loadFromOffline())
+                    .catch(() => {});
             });
 
             buildQuestionTimesPayload();
@@ -1665,7 +1805,7 @@ $activeIndex = max(0, (int) ($current_index_zero ?? (($current ?? 1) - 1)));
         window.__cbtControlRole = 'student';
         window.__cbtControlIdentifier = '<?= htmlspecialchars((string) (Session::get('student')['name'] ?? '') . '|' . (string) (Session::get('student')['class'] ?? 'SS3'), ENT_QUOTES, 'UTF-8') ?>';
     </script>
-    <script src="/control-stream.js" defer></script>
+<script src="/control-stream.js" defer></script>
     <div class="cbt-admin-overlay" id="cbt-admin-overlay" aria-hidden="true" style="display:none;">
         <div class="cbt-admin-overlay-backdrop"></div>
         <div class="cbt-admin-overlay-card" role="dialog" aria-modal="true">
@@ -1789,6 +1929,6 @@ $activeIndex = max(0, (int) ($current_index_zero ?? (($current ?? 1) - 1)));
             background: #f59e0b
         }
     </style>
-<?php endif; ?>
+    <?php endif; ?>
 
 <?php loadPartial('end') ?>

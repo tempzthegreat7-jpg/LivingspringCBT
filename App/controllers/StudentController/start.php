@@ -58,7 +58,13 @@ if ($limit > 0) {
     $info = $db->query("SELECT * FROM {$tableName}")->fetchAll();
 }
 
-// inspectAndDie($info);
+// Preload images for offline access
+$preloadImages = [];
+foreach ($info as $q) {
+    if (!empty($q['image_path'])) {
+        $preloadImages[] = $q['image_path'];
+    }
+}
 
 $questions = randomizeQuestionSet($info);
 $durationSeconds = max(0, (int) ($configRow['duration_seconds'] ?? 0));
@@ -136,7 +142,8 @@ if ($resumeQuestion) {
                 'flagged_questions' => $resumeFlags,
                 'last_autosaved_at' => (string) ($quiz['last_autosaved_at'] ?? ''),
                 'resume_count' => (int) ($quiz['resume_count'] ?? 0),
-                'questions_json' => $resumeQuestionsJson
+                'questions_json' => $resumeQuestionsJson,
+                'preloadImages' => $preloadImages,
             ]);
             return;
         }
@@ -229,5 +236,7 @@ loadView('/questions', [
     'flagged_questions' => [],
     'last_autosaved_at' => '',
     'resume_count' => 0,
-    'questions_json' => $questionsJson
+    'questions_json' => $questionsJson,
+    'sw_registered' => false,
+    'preloadImages' => $preloadImages
 ]);

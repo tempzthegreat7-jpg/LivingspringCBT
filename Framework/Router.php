@@ -211,15 +211,18 @@ class Router
                     ];
                 }
 
-                $maintenanceAllowedPaths = ['/admin/login'];
+                $maintenanceAllowedPaths = ['/admin/login', '/admin/stream'];
                 $maintenanceBypass = in_array((string) ($route['middleware'] ?? ''), ['admin', 'admin_guest'], true)
                     || in_array((string) $route['path'], $maintenanceAllowedPaths, true);
                 if (!empty($maintenanceMode['enabled']) && !$maintenanceBypass) {
                     $acceptHeader = strtolower((string) ($_SERVER['HTTP_ACCEPT'] ?? ''));
-                    $isJsonExpected = strpos($acceptHeader, 'application/json') !== false
-                        || strtolower((string) ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest';
+                    $isSseRequest = strpos($acceptHeader, 'text/event-stream') !== false;
+                    $isJsonExpected = !$isSseRequest && (strpos($acceptHeader, 'application/json') !== false
+                        || strtolower((string) ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest');
 
-                    if ($isJsonExpected) {
+                    if ($isSseRequest) {
+                        // SSE request: let stream.php handle auth/response itself; fall through.
+                    } elseif ($isJsonExpected) {
                         http_response_code(503);
                         header('Content-Type: application/json');
                         echo json_encode([
@@ -228,13 +231,13 @@ class Router
                             'redirect' => '/roles'
                         ]);
                         return;
+                    } else {
+                        http_response_code(503);
+                        loadView('maintenance', [
+                            'message' => (string) ($maintenanceMode['message'] ?? 'We are updating the platform. Please check back shortly.')
+                        ]);
+                        return;
                     }
-
-                    http_response_code(503);
-                    loadView('maintenance', [
-                        'message' => (string) ($maintenanceMode['message'] ?? 'We are updating the platform. Please check back shortly.')
-                    ]);
-                    return;
                 }
 
                 if ($route['middleware'] === 'guest') {

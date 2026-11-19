@@ -19,6 +19,10 @@ header('Expires: Thu, 01 Jan 1970 00:00:00 GMT');
         rel="stylesheet" />
     <link rel="stylesheet" href="/css/question-style.css" />
     <link rel="stylesheet" href="/css/transitions.css" />
+    <link rel="manifest" href="/manifest.json" />
+    <meta name="theme-color" content="#1e3a5f" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
 </head>
 
 <body>

@@ -334,6 +334,12 @@ if ($currentIndex >= $total) {
 
 $nextQuestion = $questions[$currentIndex];
 
+// Rebuild preload image list and questions JSON for the view.
+$processPreloadImages = array_values(array_filter(array_map(static function ($q) {
+    return trim((string) ($q['image_path'] ?? ''));
+}, $questions), 'strlen'));
+$processQuestionsJson = Session::get('quiz_questions_json') ?? json_encode(array_values($questions), JSON_UNESCAPED_SLASHES);
+
 loadView('/questions', [
     'subject' => Session::get('subjects')['subject'] ?? '',
     'term' => Session::get('subjects')['term'] ?? 'first_term',
@@ -356,5 +362,7 @@ loadView('/questions', [
     'exam_duration_seconds' => $durationSeconds,
     'flagged_questions' => $flags,
     'last_autosaved_at' => (string) ($updatedQuiz['last_autosaved_at'] ?? ''),
-    'resume_count' => (int) ($updatedQuiz['resume_count'] ?? 0)
+    'resume_count' => (int) ($updatedQuiz['resume_count'] ?? 0),
+    'questions_json' => $processQuestionsJson,
+    'preloadImages' => $processPreloadImages,
 ]);
