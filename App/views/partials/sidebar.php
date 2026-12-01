@@ -7,6 +7,7 @@ $navLinks = [
     ['href' => '/teacher/performance', 'label' => 'Performance', 'hint' => 'Exam Records', 'icon' => 'fa-line-chart'],
     ['href' => '/teacher/feedback', 'label' => 'Feedback', 'hint' => 'Review Responses', 'icon' => 'fa-commenting-o'],
     ['href' => '/teacher/notify-admin', 'label' => 'Messages', 'hint' => 'Chat with Admin', 'icon' => 'fa-envelope'],
+    ['href' => '/teacher/simulate', 'label' => 'Simulate Exams', 'hint' => 'Preview Banks', 'icon' => 'fa-flask'],
     ['href' => '/teacher/profile', 'label' => 'Profile', 'hint' => 'Account Details', 'icon' => 'fa-user-circle-o'],
 ];
 ?>

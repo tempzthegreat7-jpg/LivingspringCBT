@@ -27,6 +27,8 @@ $router->get('/teacher/add-question/contexts', 'TeacherController@contextList')-
 $router->get('/teacher/check-question', 'TeacherController@check')->only('teacher_question');
 $router->get('/teacher/performance', 'TeacherController@performance')->only('teacher');
 $router->get('/teacher/feedback', 'TeacherController@feedback')->only('teacher');
+$router->get('/teacher/simulate', 'TeacherController@simulateList')->only('teacher');
+$router->get('/teacher/simulate/exam', 'TeacherController@simulate')->only('teacher');
 $router->get('/teacher/notify-admin', 'TeacherController@notifyAdmin')->only('teacher');
 $router->get('/teacher/notifications/feed', 'TeacherController@notificationsFeed')->only('teacher');
 $router->get('/teacher/messages/feed', 'TeacherController@messagesFeed')->only('teacher');

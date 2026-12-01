@@ -327,9 +327,7 @@ $activeIndex = max(0, (int) ($current_index_zero ?? (($current ?? 1) - 1)));
                 <?php endforeach; ?>
 
                 <div class="buttons">
-                    <?php if (($current ?? 1) > 1) : ?>
-                        <button class="button" id="previous" name="nav" value="previous" formnovalidate>Previous</button>
-                    <?php endif; ?>
+                    <button class="button" id="previous" name="nav" value="previous" formnovalidate <?= (($current ?? 1) > 1) ? '' : 'style="display:none;"' ?>>Previous</button>
                     <button class="button button-soft" type="button" id="reviewAnswersButton">Review Answers</button>
                     <button class="button" id="next" name="nav" value="next">
                         <?= ($is_last ?? false) ? ('Submit ' . htmlspecialchars($taskLabel, ENT_QUOTES, 'UTF-8')) : 'Save and Next &rightarrow;' ?>
@@ -444,8 +442,9 @@ $activeIndex = max(0, (int) ($current_index_zero ?? (($current ?? 1) - 1)));
             const endTime = Number(timer.dataset.endTime || 0);
             const serverTime = Number(timer.dataset.serverTime || 0);
             const duration = Number(timer.dataset.duration || 0);
-            const isLastQuestion = String(form.dataset.isLast || '0') === '1';
-            const activeQuestionIndex = Math.max(0, Number(<?= json_encode((int) ($current_index_zero ?? 0), JSON_UNESCAPED_SLASHES) ?>));
+            const submitTaskLabel = <?= json_encode('Submit ' . $taskLabel, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
+            let isLastQuestion = String(form.dataset.isLast || '0') === '1';
+            let activeQuestionIndex = Math.max(0, Number(<?= json_encode((int) ($current_index_zero ?? 0), JSON_UNESCAPED_SLASHES) ?>));
             const totalQuestions = Math.max(0, Number(<?= json_encode((int) ($total ?? 0), JSON_UNESCAPED_SLASHES) ?>));
             
 // Load questions from injected JSON for client-side rendering
@@ -468,10 +467,10 @@ $activeIndex = max(0, (int) ($current_index_zero ?? (($current ?? 1) - 1)));
                 }
             });
             
-            const flaggedState = <?= json_encode(array_values(array_map(static function ($value) {
+            let flaggedState = <?= json_encode(array_values(array_map(static function ($value) {
                                          return !empty($value);
                                      }, (array) ($flagged_questions ?? []))), JSON_UNESCAPED_SLASHES) ?>;
-            const questionTimes = <?= json_encode((array) (Session::get('quiz')['question_times'] ?? []), JSON_UNESCAPED_SLASHES) ?>;
+            let questionTimes = <?= json_encode((array) (Session::get('quiz')['question_times'] ?? []), JSON_UNESCAPED_SLASHES) ?>;
             
             // Local answers array for client-side navigation
             let answers = <?= json_encode(array_values((array) (Session::get('quiz')['answers'] ?? [])), JSON_UNESCAPED_SLASHES) ?>;
@@ -681,12 +680,23 @@ $activeIndex = max(0, (int) ($current_index_zero ?? (($current ?? 1) - 1)));
                 }
                 
                 // Update answer map
+                const answerMapHeadCounter = document.querySelector('.answer-map-head p');
+                if (answerMapHeadCounter) {
+                    answerMapHeadCounter.textContent = `${index + 1} / ${totalQuestions}`;
+                }
                 updateMapVisualState();
                 renderReviewAnswers();
                 
-                // Update form hidden fields
-                form.dataset.isLast = (index === totalQuestions - 1) ? '1' : '0';
+                // Update form hidden fields & nav buttons
+                isLastQuestion = (index === totalQuestions - 1);
+                form.dataset.isLast = isLastQuestion ? '1' : '0';
                 jumpIndexField.value = '';
+                if (previousButton) {
+                    previousButton.style.display = index > 0 ? '' : 'none';
+                }
+                if (nextButton) {
+                    nextButton.textContent = isLastQuestion ? submitTaskLabel : 'Save and Next →';
+                }
             };
             
             // Client-side navigation (optimistic)
