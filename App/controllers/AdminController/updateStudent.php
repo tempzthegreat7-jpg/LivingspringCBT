@@ -52,11 +52,13 @@ if ($duplicate) {
 }
 
 if (!empty($errors)) {
-    $students = $db->query('SELECT id, student_name, student_class, display_password, is_active, created_at FROM student_users ORDER BY id DESC')->fetchAll();
+    adminEnsureStudentClassLocksSchema($db);
+    $students = $db->query('SELECT id, student_name, student_class, display_password, is_active, is_locked, created_at FROM student_users ORDER BY id DESC')->fetchAll();
     loadView('admin/students', [
         'errors' => $errors,
         'students' => $students,
-        'classOptions' => adminClassOptions()
+        'classOptions' => adminClassOptions(),
+        'classLocks' => adminStudentClassLockMap($db)
     ]);
     exit;
 }

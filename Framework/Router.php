@@ -312,6 +312,7 @@ class Router
                                 password_hash VARCHAR(255) NOT NULL,
                                 display_password VARCHAR(120) NOT NULL,
                                 is_active TINYINT(1) NOT NULL DEFAULT 1,
+                                is_locked TINYINT(1) NOT NULL DEFAULT 1,
                                 active_session_token VARCHAR(128) NULL,
                                 active_session_seen_at DATETIME NULL,
                                 created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -335,15 +336,18 @@ class Router
                             $studentColumnMap[(string) ($studentColumn['Field'] ?? '')] = true;
                         }
 
+                        if (!isset($studentColumnMap['is_locked'])) {
+                            $studentPdo->exec('ALTER TABLE student_users ADD COLUMN is_locked TINYINT(1) NOT NULL DEFAULT 1 AFTER is_active');
+                        }
                         if (!isset($studentColumnMap['active_session_token'])) {
-                            $studentPdo->exec('ALTER TABLE student_users ADD COLUMN active_session_token VARCHAR(128) NULL AFTER is_active');
+                            $studentPdo->exec('ALTER TABLE student_users ADD COLUMN active_session_token VARCHAR(128) NULL AFTER is_locked');
                         }
                         if (!isset($studentColumnMap['active_session_seen_at'])) {
                             $studentPdo->exec('ALTER TABLE student_users ADD COLUMN active_session_seen_at DATETIME NULL AFTER active_session_token');
                         }
 
                         $studentStmt = $studentPdo->prepare(
-                            'SELECT id, student_name, student_class, is_active, active_session_token
+                            'SELECT id, student_name, student_class, is_active, is_locked, active_session_token
                              FROM student_users
                              WHERE id = :id
                              LIMIT 1'
@@ -373,6 +377,11 @@ class Router
 
                     if ((int) ($studentRow['is_active'] ?? 0) !== 1) {
                         $denyStudentAccess('This student login is inactive. Contact the admin.');
+                        return;
+                    }
+
+                    if ((int) ($studentRow['is_locked'] ?? 0) === 1) {
+                        $denyStudentAccess('This student account is locked. Contact the admin.');
                         return;
                     }
 

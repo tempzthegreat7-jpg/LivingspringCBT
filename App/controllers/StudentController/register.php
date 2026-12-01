@@ -52,7 +52,7 @@ if (adminIsStudentClassLocked($db, $studentClass)) {
 }
 
 $student = $db->query(
-    'SELECT id, student_name, student_class, password_hash, display_password, is_active, active_session_token, active_session_seen_at,
+    'SELECT id, student_name, student_class, password_hash, display_password, is_active, is_locked, active_session_token, active_session_seen_at,
             CASE
                 WHEN active_session_token IS NOT NULL
                  AND active_session_seen_at IS NOT NULL

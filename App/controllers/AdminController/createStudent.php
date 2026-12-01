@@ -39,11 +39,13 @@ if ($duplicate) {
 }
 
 if (!empty($errors)) {
-    $students = $db->query('SELECT id, student_name, student_class, display_password, is_active, created_at FROM student_users ORDER BY id DESC')->fetchAll();
+    adminEnsureStudentClassLocksSchema($db);
+    $students = $db->query('SELECT id, student_name, student_class, display_password, is_active, is_locked, created_at FROM student_users ORDER BY id DESC')->fetchAll();
     loadView('admin/students', [
         'errors' => $errors,
         'students' => $students,
         'classOptions' => adminClassOptions(),
+        'classLocks' => adminStudentClassLockMap($db),
         'old' => [
             'student_name' => $studentName,
             'student_class' => $studentClass,
@@ -54,14 +56,15 @@ if (!empty($errors)) {
 }
 
 $db->query(
-    'INSERT INTO student_users (student_name, student_class, password_hash, display_password, is_active)
-     VALUES (:student_name, :student_class, :password_hash, :display_password, :is_active)',
+    'INSERT INTO student_users (student_name, student_class, password_hash, display_password, is_active, is_locked)
+     VALUES (:student_name, :student_class, :password_hash, :display_password, :is_active, :is_locked)',
     [
         'student_name' => $studentName,
         'student_class' => $studentClass,
         'password_hash' => password_hash($finalPassword, PASSWORD_BCRYPT),
         'display_password' => $finalPassword,
-        'is_active' => $isActive
+        'is_active' => $isActive,
+        'is_locked' => 1
     ]
 );
 
@@ -76,6 +79,7 @@ adminAuditLog(
     [
         'class' => $studentClass,
         'is_active' => $isActive,
+        'is_locked' => 1,
         'generated_password' => $passwordInput === ''
     ]
 );

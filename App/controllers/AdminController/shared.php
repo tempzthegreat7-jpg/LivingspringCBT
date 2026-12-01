@@ -295,7 +295,7 @@ function adminEnsureStudentUsersSchema($db)
             password_hash VARCHAR(255) NOT NULL,
             display_password VARCHAR(120) NOT NULL,
             is_active TINYINT(1) NOT NULL DEFAULT 1,
-            is_locked TINYINT(1) NOT NULL DEFAULT 0,
+            is_locked TINYINT(1) NOT NULL DEFAULT 1,
             active_session_token VARCHAR(128) NULL,
             active_session_seen_at DATETIME NULL,
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -305,9 +305,12 @@ function adminEnsureStudentUsersSchema($db)
     );
 
     $columns = [];
+    $columnDefaults = [];
     $describeRows = $db->query('DESCRIBE student_users')->fetchAll();
     foreach ($describeRows as $row) {
-        $columns[(string) ($row['Field'] ?? '')] = true;
+        $fieldName = (string) ($row['Field'] ?? '');
+        $columns[$fieldName] = true;
+        $columnDefaults[$fieldName] = $row['Default'] ?? null;
     }
 
     if (!isset($columns['display_password'])) {
@@ -320,7 +323,10 @@ function adminEnsureStudentUsersSchema($db)
     }
 
     if (!isset($columns['is_locked'])) {
-        $db->query('ALTER TABLE student_users ADD COLUMN is_locked TINYINT(1) NOT NULL DEFAULT 0 AFTER is_active');
+        $db->query('ALTER TABLE student_users ADD COLUMN is_locked TINYINT(1) NOT NULL DEFAULT 1 AFTER is_active');
+    } elseif ((string) ($columnDefaults['is_locked'] ?? '') !== '1') {
+        $db->query('ALTER TABLE student_users MODIFY COLUMN is_locked TINYINT(1) NOT NULL DEFAULT 1');
+        $db->query('UPDATE student_users SET is_locked = 1');
     }
 
     if (!isset($columns['active_session_token'])) {
@@ -356,7 +362,7 @@ function adminEnsureStudentUsersSchema($db)
     $db->query("UPDATE student_users SET student_class = 'SS3' WHERE student_class IS NULL OR TRIM(student_class) = ''");
     $db->query("UPDATE student_users SET display_password = 'changeme123' WHERE display_password IS NULL OR TRIM(display_password) = ''");
     $db->query('UPDATE student_users SET is_active = 1 WHERE is_active IS NULL');
-    $db->query('UPDATE student_users SET is_locked = 0 WHERE is_locked IS NULL');
+    $db->query('UPDATE student_users SET is_locked = 1 WHERE is_locked IS NULL');
     adminEnsureStudentLoginLogsSchema($db);
 }
 
